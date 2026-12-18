@@ -1646,10 +1646,11 @@ COMPUTE_HEADER_DEPENDENCIES = auto
 endif
 
 ifeq ($(COMPUTE_HEADER_DEPENDENCIES),auto)
+# Probe exit status, not compiler diagnostics, determines support.
 dep_check = $(shell $(CC) $(ALL_CFLAGS) \
 	-Wno-pedantic \
 	-c -MF /dev/null -MQ /dev/null -MMD -MP \
-	-x c /dev/null -o /dev/null 2>&1; \
+	-x c /dev/null -o /dev/null >/dev/null 2>&1; \
 	echo $$?)
 ifeq ($(dep_check),0)
 override COMPUTE_HEADER_DEPENDENCIES = yes
@@ -1675,7 +1676,7 @@ ifeq ($(GENERATE_COMPILATION_DATABASE),yes)
 compdb_check = $(shell $(CC) $(ALL_CFLAGS) \
 	-Wno-pedantic \
 	-c -MJ /dev/null \
-	-x c /dev/null -o /dev/null 2>&1; \
+	-x c /dev/null -o /dev/null >/dev/null 2>&1; \
 	echo $$?)
 ifneq ($(compdb_check),0)
 override GENERATE_COMPILATION_DATABASE = no

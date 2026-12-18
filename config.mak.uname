@@ -135,7 +135,10 @@ ifeq ($(uname_S),Darwin)
 	# - MacOS 10.0.* and MacOS 10.1.0 = Darwin 1.*
 	# - MacOS 10.x.* = Darwin (x+4).* for (1 <= x)
 	# i.e. "begins with [15678] and a dot" means "10.4.* or older".
-	DARWIN_MAJOR_VERSION = $(shell expr "$(uname_R)" : '\([0-9]*\)\.')
+	DARWIN_MAJOR_VERSION := $(shell expr "$(uname_R)" : '\([0-9]*\)\.')
+	ifeq ($(DARWIN_MAJOR_VERSION),)
+		DARWIN_MAJOR_VERSION := 0
+	endif
         ifeq ($(shell expr "$(uname_R)" : '[15678]\.'),2)
 		OLD_ICONV = UnfortunatelyYes
 		NO_APPLE_COMMON_CRYPTO = YesPlease
@@ -143,10 +146,10 @@ ifeq ($(uname_S),Darwin)
         ifeq ($(shell expr "$(uname_R)" : '[15]\.'),2)
 		NO_STRLCPY = YesPlease
         endif
-        ifeq ($(shell test "`expr "$(uname_R)" : '\([0-9][0-9]*\)\.'`" -ge 11 && echo 1),1)
+        ifeq ($(shell test "$(DARWIN_MAJOR_VERSION)" -ge 11 && echo 1),1)
 		HAVE_GETDELIM = YesPlease
         endif
-        ifeq ($(shell test "`expr "$(uname_R)" : '\([0-9][0-9]*\)\.'`" -ge 20 && echo 1),1)
+        ifeq ($(shell test "$(DARWIN_MAJOR_VERSION)" -ge 20 && echo 1),1)
 		OPEN_RETURNS_EINTR = UnfortunatelyYes
         endif
 	NO_MEMMEM = YesPlease
