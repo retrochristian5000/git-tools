@@ -119,6 +119,7 @@ include shared.mak
 # Define NEEDS_SSL_WITH_CRYPTO if you need -lssl when using -lcrypto (Darwin).
 #
 # Define NEEDS_LIBICONV if linking with libc is not enough (Darwin).
+# Define ICONV_LIB to link an exact provider library, with ICONVDIR for headers.
 #
 # Define NEEDS_LIBINTL_BEFORE_LIBICONV if you need libintl before libiconv.
 #
@@ -1924,6 +1925,15 @@ ifdef APPLE_COMMON_CRYPTO
 	LIB_4_CRYPTO += -framework Security -framework CoreFoundation
 endif
 endif
+ifdef ICONV_LIB
+ifdef NO_ICONV
+$(error ICONV_LIB conflicts with NO_ICONV)
+endif
+ifndef ICONVDIR
+$(error ICONV_LIB requires ICONVDIR)
+endif
+NEEDS_LIBICONV = YesPlease
+endif
 ifndef NO_ICONV
         ifdef NEEDS_LIBICONV
                 ifdef ICONVDIR
@@ -1939,7 +1949,11 @@ ifndef NO_ICONV
 				ICONV_LINK += -lintl
                         endif
                 endif
+ifdef ICONV_LIB
+		EXTLIBS += $(ICONV_LINK) '$(subst ','\'',$(ICONV_LIB))'
+else
 		EXTLIBS += $(ICONV_LINK) -liconv
+endif
         endif
         ifdef NEEDS_GOOD_LIBICONV
         ifndef HAS_GOOD_LIBICONV
