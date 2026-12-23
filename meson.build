@@ -1022,7 +1022,7 @@ endif
 if gettext_option.allowed() and host_machine.system() == 'darwin' and get_option('macos_use_homebrew_gettext')
   if host_machine.cpu_family() == 'x86_64'
     libintl_prefix = '/usr/local'
-  elif host_machine.cpu_family() == 'aarch64'
+  elif host_machine.cpu_family() in ['aarch64', 'arm64', 'arm64e']
     libintl_prefix = '/opt/homebrew'
   else
     error('Homebrew workaround not supported on current architecture')

@@ -510,6 +510,10 @@ include shared.mak
 #
 # Example: RUST_TARGETS="aarch64-apple-darwin x86_64-apple-darwin"
 #
+# Set DARWIN_ARCH=arm64e to build natively with the pointer-authenticated ABI.
+# Rust builds need a custom arm64e-apple-darwin toolchain; NO_RUST=YesPlease
+# selects the existing C implementation if that toolchain is unavailable.
+#
 # == SHA-1 and SHA-256 defines ==
 #
 # === SHA-1 backend ===
