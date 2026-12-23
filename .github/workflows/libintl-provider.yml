@@ -1,0 +1,31 @@
+name: libintl provider selection
+on:
+  push:
+    paths:
+      - Makefile
+      - meson.build
+      - meson_options.txt
+      - ci/test-libintl-provider.py
+      - .github/workflows/libintl-provider.yml
+  pull_request:
+    paths:
+      - Makefile
+      - meson.build
+      - meson_options.txt
+      - ci/test-libintl-provider.py
+      - .github/workflows/libintl-provider.yml
+jobs:
+  provider:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install meson ninja
+      - name: Test selected libintl header and exact library
+        run: python ci/test-libintl-provider.py

@@ -42,7 +42,9 @@ option('curl', type: 'feature', value: 'enabled',
 option('expat', type: 'feature', value: 'enabled',
   description: 'Build helpers used to push to remotes with the HTTP transport.')
 option('gettext', type: 'feature', value: 'auto',
-  description: 'Build translation files.')
+  description: 'Enable the gettext runtime interface.')
+option('gettext_catalogs', type: 'boolean', value: true,
+  description: 'Compile translation catalogs using the native msgfmt program.')
 option('gitk', type: 'feature', value: 'auto',
   description: 'Build the Gitk graphical repository browser. Requires Tcl/Tk.')
 option('git_gui', type: 'feature', value: 'auto',
@@ -80,7 +82,9 @@ option('breaking_changes', type: 'boolean', value: false,
 option('rust', type: 'feature', value: 'enabled',
   description: 'Enable building with Rust.')
 option('macos_use_homebrew_gettext', type: 'boolean', value: true,
-  description: 'Use gettext from Homebrew instead of the slightly-broken system-provided one.')
+  description: 'Use gettext from the native Homebrew gettext keg instead of the system library.')
+option('macos_gettext_prefix', type: 'string', value: '',
+  description: 'Absolute path to a selected macOS libintl provider (overrides Homebrew).')
 
 # gitweb configuration.
 option('gitweb_config', type: 'string', value: 'gitweb_config.perl')

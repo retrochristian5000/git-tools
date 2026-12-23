@@ -1014,26 +1014,53 @@ else
 endif
 
 msgfmt = find_program('msgfmt', dirs: program_path, native: true, required: false)
-gettext_option = get_option('gettext').disable_auto_if(not msgfmt.found())
-if not msgfmt.found() and gettext_option.enabled()
-  error('Internationalization via libintl requires msgfmt')
+gettext_option = get_option('gettext')
+if get_option('gettext_catalogs')
+  gettext_option = gettext_option.disable_auto_if(not msgfmt.found())
+  if not msgfmt.found() and gettext_option.enabled()
+    error('Translation catalogs require msgfmt; use -Dgettext_catalogs=false for the runtime only')
+  endif
 endif
 
-if gettext_option.allowed() and host_machine.system() == 'darwin' and get_option('macos_use_homebrew_gettext')
+libintl_prefix = get_option('macos_gettext_prefix')
+if libintl_prefix != ''
+  if host_machine.system() != 'darwin' or not fs.is_absolute(libintl_prefix)
+    error('macos_gettext_prefix requires a macOS target and an absolute provider path')
+  endif
+  if not gettext_option.allowed()
+    error('macos_gettext_prefix requires gettext; disable catalogs separately if needed')
+  endif
+elif gettext_option.allowed() and host_machine.system() == 'darwin' and not meson.is_cross_build() and get_option('macos_use_homebrew_gettext')
   if host_machine.cpu_family() == 'x86_64'
-    libintl_prefix = '/usr/local'
+    libintl_prefix = '/usr/local/opt/gettext'
   elif host_machine.cpu_family() in ['aarch64', 'arm64', 'arm64e']
-    libintl_prefix = '/opt/homebrew'
+    libintl_prefix = '/opt/homebrew/opt/gettext'
   else
     error('Homebrew workaround not supported on current architecture')
   endif
+endif
 
-  intl = compiler.find_library('intl', dirs: libintl_prefix / 'lib', required: gettext_option)
-  if intl.found()
+if libintl_prefix != ''
+  libintl_header = libintl_prefix / 'include/libintl.h'
+  libintl_library = libintl_prefix / 'lib/libintl.dylib'
+  intl_available = fs.is_file(libintl_header) and fs.is_file(libintl_library)
+  if intl_available
     intl = declare_dependency(
-      dependencies: intl,
-      include_directories: libintl_prefix / 'include',
+      link_args: [libintl_library],
+      compile_args: ['-I' + (libintl_prefix / 'include')],
     )
+    intl_available = compiler.links(
+      '#include <libintl.h>\nint main(void) { return dgettext("git", "probe") == 0; }',
+      dependencies: intl,
+      name: 'selected libintl provider',
+    )
+  endif
+  if not intl_available
+    if gettext_option.enabled() or get_option('macos_gettext_prefix') != ''
+      error('Missing or unusable libintl provider: ' + libintl_prefix)
+    endif
+    # Disable auto-gettext rather than silently linking a different provider.
+    intl = dependency('intl', required: gettext_option.disable_auto_if(true))
   endif
 else
   intl = dependency('intl', required: gettext_option)
@@ -2160,7 +2187,7 @@ foreach mergetool : mergetools
   install_data(mergetool, install_dir: git_exec_path / 'mergetools')
 endforeach
 
-if intl.found()
+if intl.found() and get_option('gettext_catalogs')
   subdir('po')
 endif
 

@@ -1615,8 +1615,8 @@ ALL_COMMANDS_TO_INSTALL += git-upload-archive$(X)
 ALL_COMMANDS_TO_INSTALL += git-upload-pack$(X)
 endif
 
-ALL_CFLAGS = $(DEVELOPER_CFLAGS) $(CPPFLAGS) $(CFLAGS) $(CFLAGS_APPEND)
-ALL_LDFLAGS = $(LDFLAGS) $(LDFLAGS_APPEND)
+ALL_CFLAGS = $(LIBINTL_CFLAGS) $(DEVELOPER_CFLAGS) $(CPPFLAGS) $(CFLAGS) $(CFLAGS_APPEND)
+ALL_LDFLAGS = $(LIBINTL_LDFLAGS) $(LDFLAGS) $(LDFLAGS_APPEND)
 
 ifndef NO_RUST
 BASIC_CFLAGS += -DWITH_RUST
@@ -1757,11 +1757,20 @@ endif
 
 ifndef NO_HOMEBREW
 ifdef HOMEBREW_PREFIX
+ifndef NO_GETTEXT
 ifndef LIBINTL_PATH
 ifndef LIBINTL_LIB
+ifeq ($(uname_S),Darwin)
+ifeq ($(shell test -f "$(HOMEBREW_PREFIX)/opt/gettext/include/libintl.h" && test -f "$(HOMEBREW_PREFIX)/opt/gettext/lib/libintl.dylib" && echo y),y)
+	LIBINTL_PATH = $(HOMEBREW_PREFIX)/opt/gettext
+	LIBINTL_LIB = $(LIBINTL_PATH)/lib/libintl.dylib
+endif
+else
 ifeq ($(shell test -d $(HOMEBREW_PREFIX)/opt/gettext && echo y),y)
 	BASIC_CFLAGS += -I$(HOMEBREW_PREFIX)/opt/gettext/include
 	BASIC_LDFLAGS += -L$(HOMEBREW_PREFIX)/opt/gettext/lib
+endif
+endif
 endif
 endif
 endif
@@ -1925,6 +1934,23 @@ ifdef APPLE_COMMON_CRYPTO
 	LIB_4_CRYPTO += -framework Security -framework CoreFoundation
 endif
 endif
+# A custom Darwin prefix must not fall through to the SDK's libintl.
+ifeq ($(uname_S),Darwin)
+ifndef NO_GETTEXT
+ifdef LIBINTL_PATH
+ifndef LIBINTL_LIB
+ifeq ($(shell test -f '$(subst ','\'',$(LIBINTL_PATH)/$(lib)/libintl.dylib)' && echo y),y)
+	LIBINTL_LIB = $(LIBINTL_PATH)/$(lib)/libintl.dylib
+else ifeq ($(shell test -f '$(subst ','\'',$(LIBINTL_PATH)/$(lib)/libintl.a)' && echo y),y)
+	LIBINTL_LIB = $(LIBINTL_PATH)/$(lib)/libintl.a
+else
+$(error LIBINTL_PATH does not contain a Darwin libintl library)
+endif
+endif
+endif
+endif
+endif
+
 ifdef ICONV_LIB
 ifdef NO_ICONV
 $(error ICONV_LIB conflicts with NO_ICONV)
@@ -1974,20 +2000,24 @@ ifdef LIBINTL_LIB
         ifndef LIBINTL_PATH
                 $(error LIBINTL_LIB requires matching LIBINTL_PATH headers)
         endif
+        ifneq ($(shell test -f '$(subst ','\'',$(LIBINTL_LIB))' && echo y),y)
+                $(error LIBINTL_LIB does not name a library file)
+        endif
 endif
 ifndef NO_GETTEXT
         ifdef LIBINTL_PATH
-		BASIC_CFLAGS += -I'$(subst ','\'',$(LIBINTL_PATH)/include)'
+                ifneq ($(shell test -f '$(subst ','\'',$(LIBINTL_PATH)/include/libintl.h)' && echo y),y)
+                        $(error LIBINTL_PATH does not contain include/libintl.h)
+                endif
+		LIBINTL_CFLAGS = -I'$(subst ','\'',$(LIBINTL_PATH)/include)'
         endif
         ifdef LIBINTL_LIB
 		EXTLIBS += '$(subst ','\'',$(LIBINTL_LIB))'
-        else
-                ifndef LIBC_CONTAINS_LIBINTL
-                        ifdef LIBINTL_PATH
-				EXTLIBS += $(call libpath_template,$(LIBINTL_PATH)/$(lib))
-                        endif
-			EXTLIBS += -lintl
-                endif
+        else ifdef LIBINTL_PATH
+		LIBINTL_LDFLAGS = $(call libpath_template,$(LIBINTL_PATH)/$(lib))
+		EXTLIBS += -lintl
+        else ifndef LIBC_CONTAINS_LIBINTL
+		EXTLIBS += -lintl
         endif
 endif
 ifdef NEEDS_SOCKET
@@ -3385,7 +3415,7 @@ GIT-CFLAGS: FORCE
 		echo "$$FLAGS" >GIT-CFLAGS; \
             fi
 
-TRACK_LDFLAGS = $(subst ','\'',$(ALL_LDFLAGS))
+TRACK_LDFLAGS = $(subst ','\'',$(ALL_LDFLAGS) $(EXTLIBS))
 
 GIT-LDFLAGS: FORCE
 	@FLAGS='$(TRACK_LDFLAGS)'; \
