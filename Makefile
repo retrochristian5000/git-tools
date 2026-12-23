@@ -429,6 +429,11 @@ include shared.mak
 # === Optional library: libintl ===
 #
 # Define NO_GETTEXT if you don't want Git output to be translated.
+#
+# Set LIBINTL_PATH and LIBINTL_LIB to matching headers and an explicit
+# library file rather than using the default or Homebrew's libintl.
+# Define NO_GETTEXT_CATALOGS to keep libintl support without requiring
+# msgfmt or building/installing translation catalogs.
 # A translated Git requires GNU libintl or another gettext implementation,
 # plus libintl-perl at runtime.
 #
@@ -1751,12 +1756,16 @@ endif
 
 ifndef NO_HOMEBREW
 ifdef HOMEBREW_PREFIX
+ifndef LIBINTL_PATH
+ifndef LIBINTL_LIB
 ifeq ($(shell test -d $(HOMEBREW_PREFIX)/opt/gettext && echo y),y)
 	BASIC_CFLAGS += -I$(HOMEBREW_PREFIX)/opt/gettext/include
 	BASIC_LDFLAGS += -L$(HOMEBREW_PREFIX)/opt/gettext/lib
 endif
-ifeq ($(shell test -x $(HOMEBREW_PREFIX)/opt/gettext/msgfmt && echo y),y)
-	MSGFMT = $(HOMEBREW_PREFIX)/opt/gettext/msgfmt
+endif
+endif
+ifeq ($(shell test -x $(HOMEBREW_PREFIX)/opt/gettext/bin/msgfmt && echo y),y)
+	MSGFMT = $(HOMEBREW_PREFIX)/opt/gettext/bin/msgfmt
 endif
 ifdef USE_HOMEBREW_LIBICONV
 ifeq ($(shell test -d $(HOMEBREW_PREFIX)/opt/libiconv && echo y),y)
@@ -1924,7 +1933,11 @@ ifndef NO_ICONV
 			ICONV_LINK =
                 endif
                 ifdef NEEDS_LIBINTL_BEFORE_LIBICONV
-			ICONV_LINK += -lintl
+                        ifdef LIBINTL_LIB
+				ICONV_LINK += '$(subst ','\'',$(LIBINTL_LIB))'
+                        else
+				ICONV_LINK += -lintl
+                        endif
                 endif
 		EXTLIBS += $(ICONV_LINK) -liconv
         endif
@@ -1940,10 +1953,28 @@ endif
 ifdef NEEDS_LIBGEN
 	EXTLIBS += -lgen
 endif
-ifndef NO_GETTEXT
-ifndef LIBC_CONTAINS_LIBINTL
-	EXTLIBS += -lintl
+ifdef LIBINTL_LIB
+        ifdef NO_GETTEXT
+                $(error LIBINTL_LIB conflicts with NO_GETTEXT)
+        endif
+        ifndef LIBINTL_PATH
+                $(error LIBINTL_LIB requires matching LIBINTL_PATH headers)
+        endif
 endif
+ifndef NO_GETTEXT
+        ifdef LIBINTL_PATH
+		BASIC_CFLAGS += -I'$(subst ','\'',$(LIBINTL_PATH)/include)'
+        endif
+        ifdef LIBINTL_LIB
+		EXTLIBS += '$(subst ','\'',$(LIBINTL_LIB))'
+        else
+                ifndef LIBC_CONTAINS_LIBINTL
+                        ifdef LIBINTL_PATH
+				EXTLIBS += $(call libpath_template,$(LIBINTL_PATH)/$(lib))
+                        endif
+			EXTLIBS += -lintl
+                endif
+        endif
 endif
 ifdef NEEDS_SOCKET
 	EXTLIBS += -lsocket
@@ -3267,7 +3298,7 @@ po-init: po/git-core.pot
 		--locale=$(PO_FILE:po/%.po=%)
 
 ## po/*.po files & their rules
-ifdef NO_GETTEXT
+ifneq ($(NO_GETTEXT)$(NO_GETTEXT_CATALOGS),)
 POFILES :=
 MOFILES :=
 else
@@ -3732,7 +3763,7 @@ endif
 	$(MAKE) -C templates DESTDIR='$(DESTDIR_SQ)' install
 	$(INSTALL) -d -m 755 '$(DESTDIR_SQ)$(mergetools_instdir_SQ)'
 	$(INSTALL) -m 644 mergetools/* '$(DESTDIR_SQ)$(mergetools_instdir_SQ)'
-ifndef NO_GETTEXT
+ifeq ($(NO_GETTEXT)$(NO_GETTEXT_CATALOGS),)
 	$(INSTALL) -d -m 755 '$(DESTDIR_SQ)$(localedir_SQ)'
 	(cd po/build/locale && $(TAR) cf - .) | \
 	(cd '$(DESTDIR_SQ)$(localedir_SQ)' && umask 022 && $(TAR) xof -)
