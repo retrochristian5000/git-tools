@@ -193,6 +193,8 @@ include shared.mak
 #
 # Define NO_DEFLATE_BOUND if your zlib does not have deflateBound. Define
 # ZLIB_NG if you want to use zlib-ng instead of zlib.
+# Set ZLIB_LIB to the absolute path of a particular zlib library when
+# ZLIB_PATH supplies its matching headers. This bypasses -lz search order.
 #
 # Define NO_NORETURN if using buggy versions of gcc 4.6+ and profile feedback,
 # as the compiler can crash (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=49299)
@@ -1808,7 +1810,12 @@ else
         ifndef CURL_LDFLAGS
 		CURL_LDFLAGS = $(eval CURL_LDFLAGS := $$(shell $$(CURL_CONFIG) --libs))$(CURL_LDFLAGS)
         endif
-	CURL_LIBCURL += $(CURL_LDFLAGS)
+        ifdef ZLIB_LIB
+                # The explicit zlib below also satisfies static curl.
+                CURL_LIBCURL += $(filter-out -lz,$(CURL_LDFLAGS))
+        else
+                CURL_LIBCURL += $(CURL_LDFLAGS)
+        endif
 
         ifndef CURL_CFLAGS
 		CURL_CFLAGS = $(eval CURL_CFLAGS := $$(shell $$(CURL_CONFIG) --cflags))$(CURL_CFLAGS)
@@ -1854,6 +1861,9 @@ endif
 IMAP_SEND_LDFLAGS += $(OPENSSL_LINK) $(OPENSSL_LIBSSL) $(LIB_4_CRYPTO)
 
 ifdef ZLIB_NG
+        ifdef ZLIB_LIB
+                $(error ZLIB_LIB cannot be combined with ZLIB_NG)
+        endif
 	BASIC_CFLAGS += -DHAVE_ZLIB_NG
         ifdef ZLIB_NG_PATH
 		BASIC_CFLAGS += -I$(ZLIB_NG_PATH)/include
@@ -1862,10 +1872,16 @@ ifdef ZLIB_NG
 	EXTLIBS += -lz-ng
 else
         ifdef ZLIB_PATH
-		BASIC_CFLAGS += -I$(ZLIB_PATH)/include
-		EXTLIBS += $(call libpath_template,$(ZLIB_PATH)/$(lib))
+		BASIC_CFLAGS += -I'$(subst ','\'',$(ZLIB_PATH)/include)'
         endif
-	EXTLIBS += -lz
+        ifdef ZLIB_LIB
+		EXTLIBS += '$(subst ','\'',$(ZLIB_LIB))'
+        else
+                ifdef ZLIB_PATH
+			EXTLIBS += $(call libpath_template,$(ZLIB_PATH)/$(lib))
+                endif
+		EXTLIBS += -lz
+        endif
 endif
 
 ifndef NO_OPENSSL
