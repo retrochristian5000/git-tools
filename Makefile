@@ -120,6 +120,7 @@ include shared.mak
 #
 # Define NEEDS_LIBICONV if linking with libc is not enough (Darwin).
 # Define ICONV_LIB to link an exact provider library, with ICONVDIR for headers.
+# ICONV_INCLUDEDIR can point to an isolated copy of the selected iconv.h.
 #
 # Define NEEDS_LIBINTL_BEFORE_LIBICONV if you need libintl before libiconv.
 #
@@ -1065,6 +1066,9 @@ GIT-SPATCH-DEFINES: FORCE
 include config.mak.uname
 -include config.mak.autogen
 -include config.mak
+ifeq ($(uname_S),Darwin)
+include config.mak.darwin
+endif
 
 ifdef DEVELOPER
 include config.mak.dev
@@ -1615,7 +1619,7 @@ ALL_COMMANDS_TO_INSTALL += git-upload-archive$(X)
 ALL_COMMANDS_TO_INSTALL += git-upload-pack$(X)
 endif
 
-ALL_CFLAGS = $(LIBINTL_CFLAGS) $(DEVELOPER_CFLAGS) $(CPPFLAGS) $(CFLAGS) $(CFLAGS_APPEND)
+ALL_CFLAGS = $(ICONV_CFLAGS) $(LIBINTL_CFLAGS) $(DEVELOPER_CFLAGS) $(CPPFLAGS) $(CFLAGS) $(CFLAGS_APPEND)
 ALL_LDFLAGS = $(LIBINTL_LDFLAGS) $(LDFLAGS) $(LDFLAGS_APPEND)
 
 ifndef NO_RUST
@@ -1958,13 +1962,25 @@ endif
 ifndef ICONVDIR
 $(error ICONV_LIB requires ICONVDIR)
 endif
+ICONV_INCLUDEDIR ?= $(ICONVDIR)/include
+ifneq ($(shell test -f '$(subst ','\'',$(ICONV_INCLUDEDIR)/iconv.h)' && echo y),y)
+$(error ICONV_INCLUDEDIR does not contain iconv.h)
+endif
+ifneq ($(shell test -f '$(subst ','\'',$(ICONV_LIB))' && echo y),y)
+$(error ICONV_LIB does not name a library file)
+endif
+# An exact library must use its corresponding header, before generic -I
+# flags (GNU iconv.h maps iconv to libiconv; the SDK header does not).
+ICONV_CFLAGS = -I'$(subst ','\'',$(ICONV_INCLUDEDIR))'
 NEEDS_LIBICONV = YesPlease
 endif
 ifndef NO_ICONV
         ifdef NEEDS_LIBICONV
                 ifdef ICONVDIR
+ifndef ICONV_LIB
 			BASIC_CFLAGS += -I$(ICONVDIR)/include
-			ICONV_LINK = $(call libpath_template,$(ICONVDIR)/$(lib))
+endif
+			ICONV_LINK = $(call libpath_template,'$(subst ','\'',$(ICONVDIR)/$(lib))')
                 else
 			ICONV_LINK =
                 endif

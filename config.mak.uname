@@ -166,41 +166,6 @@ ifeq ($(uname_S),Darwin)
 	HAVE_PLATFORM_PROCINFO = YesPlease
 	COMPAT_OBJS += compat/darwin/procinfo.o
 
-        # uname can report arm64 even when the compiler targets arm64e.
-        # Keep the ABI explicit without changing normal/universal builds.
-        ifneq ($(or $(filter arm64e,$(uname_M)),$(findstring -arch arm64e,$(CFLAGS) $(CFLAGS_APPEND) $(CPPFLAGS)),$(findstring arm64e-apple-darwin,$(CFLAGS) $(CFLAGS_APPEND)),$(findstring arm64e-apple-macosx,$(CFLAGS) $(CFLAGS_APPEND))),)
-                DARWIN_ARCH ?= arm64e
-        endif
-        ifneq ($(DARWIN_ARCH),)
-                ifneq ($(words $(DARWIN_ARCH)),1)
-                        $(error DARWIN_ARCH must name a single architecture)
-                endif
-                ifeq ($(filter arm64 arm64e x86_64,$(DARWIN_ARCH)),)
-                        $(error Unsupported DARWIN_ARCH: $(DARWIN_ARCH))
-                endif
-                HOST_CPU ?= $(DARWIN_ARCH)
-                ifeq ($(filter -arch,$(CFLAGS) $(CFLAGS_APPEND) $(CPPFLAGS)),)
-                        BASIC_CFLAGS += -arch $(DARWIN_ARCH)
-                else ifeq ($(findstring -arch $(DARWIN_ARCH),$(CFLAGS) $(CFLAGS_APPEND) $(CPPFLAGS)),)
-                        $(error DARWIN_ARCH conflicts with compiler architecture flags)
-                endif
-        endif
-        ifeq ($(DARWIN_ARCH),arm64e)
-                ifndef NO_RUST
-                        # Tier-3 Rust must be built for the same ABI, never
-                        # silently link the normal aarch64 Rust library.
-                        RUST_TARGETS ?= arm64e-apple-darwin
-                        ifneq ($(strip $(RUST_TARGETS)),arm64e-apple-darwin)
-                                $(error arm64e requires RUST_TARGETS=arm64e-apple-darwin or NO_RUST=YesPlease)
-                        endif
-                endif
-        endif
-
-        ifneq ($(filter arm64 arm64e,$(or $(DARWIN_ARCH),$(uname_M))),)
-		HOMEBREW_PREFIX = /opt/homebrew
-        else
-		HOMEBREW_PREFIX = /usr/local
-        endif
         ifeq ($(shell test "$(DARWIN_MAJOR_VERSION)" -ge 24 && echo 1),1)
 		USE_HOMEBREW_LIBICONV = UnfortunatelyYes
 		NEEDS_GOOD_LIBICONV = UnfortunatelyYes

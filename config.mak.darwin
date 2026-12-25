@@ -1,0 +1,67 @@
+# Native Darwin ABI choices, after config.mak and config.mak.autogen.
+# Look at whole option values: "-arch arm64" is a prefix of "-arch arm64e".
+# Extract two-word options without invoking the shell or matching substrings.
+define darwin_option_values
+$(strip $(if $(1),$(if $(filter $(2),$(firstword $(1))),  $(word 2,$(1)) $(call darwin_option_values,$(wordlist 3,$(words $(1)),$(1)),$(2)),  $(call darwin_option_values,$(wordlist 2,$(words $(1)),$(1)),$(2)))))
+endef
+darwin_target_values = $(call darwin_option_values,$(1),-target --target) \
+  $(patsubst -target=%,%,$(patsubst --target=%,%,$(filter -target=% --target=%,$(1))))
+darwin_target_arch = $(foreach a,arm64 arm64e aarch64 x86_64,\
+  $(if $(filter $(a)-apple-darwin% $(a)-apple-macos%,$(1)),$(if $(filter aarch64,$(a)),arm64,$(a))))
+darwin_arch_values = $(call darwin_option_values,$(1),-arch) \
+  $(foreach t,$(call darwin_target_values,$(1)),$(call darwin_target_arch,$(t)))
+
+darwin_compile_flags := $(CC) $(CPPFLAGS) $(CFLAGS) $(CFLAGS_APPEND)
+darwin_link_flags := $(LDFLAGS) $(LDFLAGS_APPEND)
+darwin_compile_archs := $(sort $(call darwin_arch_values,$(darwin_compile_flags)))
+darwin_flag_archs := $(sort $(darwin_compile_archs) $(call darwin_arch_values,$(darwin_link_flags)))
+darwin_targets := $(call darwin_target_values,$(darwin_compile_flags) $(darwin_link_flags))
+
+# Host uname is only a fallback: Rosetta and compiler triples can select a
+# different ABI. Ordinary arm64/x86_64 universal builds keep their own flags.
+ifeq ($(words $(darwin_flag_archs)),1)
+        ifneq ($(filter arm64 arm64e x86_64,$(darwin_flag_archs)),)
+                DARWIN_ARCH ?= $(darwin_flag_archs)
+        endif
+else ifneq ($(filter arm64e,$(darwin_flag_archs)),)
+        $(error ARM64e cannot share a native Git build with another architecture)
+else ifeq ($(strip $(darwin_flag_archs) $(darwin_targets)),)
+        ifeq ($(uname_M),arm64e)
+                DARWIN_ARCH ?= arm64e
+        endif
+endif
+
+ifneq ($(DARWIN_ARCH),)
+        ifneq ($(words $(DARWIN_ARCH)),1)
+                $(error DARWIN_ARCH must name a single architecture)
+        endif
+        ifeq ($(filter arm64 arm64e x86_64,$(DARWIN_ARCH)),)
+                $(error Unsupported DARWIN_ARCH: $(DARWIN_ARCH))
+        endif
+        ifneq ($(filter-out $(DARWIN_ARCH),$(darwin_flag_archs)),)
+                $(error DARWIN_ARCH conflicts with compiler architecture flags)
+        endif
+        ifneq ($(strip $(foreach t,$(darwin_targets),$(if $(strip $(call darwin_target_arch,$(t))),,$(t)))),)
+                $(error DARWIN_ARCH requires a macOS compiler target)
+        endif
+        HOST_CPU ?= $(DARWIN_ARCH)
+        ifeq ($(darwin_compile_archs),)
+                BASIC_CFLAGS += -arch $(DARWIN_ARCH)
+        endif
+endif
+
+ifeq ($(DARWIN_ARCH),arm64e)
+        ifndef NO_RUST
+                # Never silently link an ordinary aarch64 Rust archive.
+                RUST_TARGETS ?= arm64e-apple-darwin
+                ifneq ($(strip $(RUST_TARGETS)),arm64e-apple-darwin)
+                        $(error arm64e requires RUST_TARGETS=arm64e-apple-darwin or NO_RUST=YesPlease)
+                endif
+        endif
+endif
+
+ifneq ($(filter arm64 arm64e,$(or $(DARWIN_ARCH),$(uname_M))),)
+        HOMEBREW_PREFIX ?= /opt/homebrew
+else
+        HOMEBREW_PREFIX ?= /usr/local
+endif
